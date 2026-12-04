@@ -1017,25 +1017,29 @@ Le tableau ci-dessus contient une ligne pour chaque nombre de voisins testé sur
   value.name="AUC",
   variable.name="ensemble"
 )[, status := ifelse(
-  AUC==max(AUC), "max", "other")
+  AUC==max(AUC), "max", "autre")
 , by=.(task_id, division, ensemble)][])
 ```
 
 Nous visualisons ensuite l’AUC en fonction du nombre de voisins.
 
 ```{r}
-gg.neighbors <- ggplot()+
-  geom_vline(aes(
-    xintercept=voisins),
-    size=1,
-    showSelected="task_it",
-    data=best_dt)+
-  geom_line(aes(
-    voisins, AUC,
-    color=ensemble,
-    group=ensemble),
-    showSelected="task_it",
-    data=details_long)+
+(gg.voisins.line <- ggplot()+
+   scale_y_continuous("Aire sous la courbe ROC (AUC)")+
+   facet_grid(task_id ~ division, scales="free")+
+   geom_line(aes(
+     voisins, AUC,
+     color=ensemble,
+     group=ensemble),
+     showSelected="task_it",
+     data=details_long))
+```
+
+Ci-dessus nous voyons les courbes typiques d’apprentissage : sous-entraînement descend, et validation monte puis redescend.
+Ensuite nous ajoutons un point noir pour indiquer chaque nombre de voisins qui a l’aire maximale sous sa courbe.
+
+```{r}
+(gg.voisins.point <- gg.voisins.line+
   geom_point(aes(
     voisins, AUC, fill=status, color=ensemble, size=ensemble),
     shape=21,
@@ -1043,12 +1047,21 @@ gg.neighbors <- ggplot()+
     data=details_long)+
   scale_fill_manual(values=c(
     max="black",
-    other="white"))+
+    autre="white"))+
   scale_size_manual(values=c(
     validation=4,
-    "sous-entraînement"=2))+
-  scale_y_continuous("Aire sous la courbe ROC (AUC)")
-gg.neighbors+facet_grid(task_id ~ division, scales="free")
+    "sous-entraînement"=2)))
+```
+
+Enfin, nous ajoutons une ligne verticale pour indiquer le nombre de voisins sélectionné.
+
+```{r}
+(gg.voisins <- gg.voisins.point+
+  geom_vline(aes(
+    xintercept=voisins),
+    size=1,
+    showSelected="task_it",
+    data=best_dt))
 ```
 
 Dans le graphique ci-dessus :
@@ -1071,9 +1084,10 @@ Nous créons ensuite une visualisation interactive pour comprendre le choix du n
 ```{r vis-neighbors}
 animint(
   testAUC=gg.auc+
-    ggtitle("Select data set and cross-validation split"),
-  knnDetails=gg.neighbors+
-    ggtitle("Nearest neighbors model selection")+
+    ggtitle("Choisir données et division"),
+  knnDetails=gg.voisins+
+    ggtitle("Choix du nombre de voisins")+
+    facet_null()+
     theme_animint(update_axes="y", last_in_row=TRUE))
 ```
 
