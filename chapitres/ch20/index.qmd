@@ -1041,7 +1041,8 @@ Ensuite nous ajoutons un point noir pour indiquer chaque nombre de voisins qui a
 ```{r}
 (gg.voisins.point <- gg.voisins.line+
   geom_point(aes(
-    voisins, AUC, fill=status, color=ensemble, size=ensemble),
+    voisins, AUC, fill=status, color=ensemble, size=ensemble,
+    key=paste(ensemble, voisins)),
     shape=21,
     showSelected="task_it",
     data=details_long)+
