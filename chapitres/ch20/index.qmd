@@ -1037,14 +1037,16 @@ gg.neighbors <- ggplot()+
     showSelected="task_it",
     data=details_long)+
   geom_point(aes(
-    voisins, AUC, fill=status, color=ensemble),
+    voisins, AUC, fill=status, color=ensemble, size=ensemble),
     shape=21,
-    size=4,
     showSelected="task_it",
     data=details_long)+
   scale_fill_manual(values=c(
     max="black",
-    other=NA))+
+    other="white"))+
+  scale_size_manual(values=c(
+    validation=4,
+    "sous-entraînement"=2))+
   scale_y_continuous("Aire sous la courbe ROC (AUC)")
 gg.neighbors+facet_grid(task_id ~ division, scales="free")
 ```
