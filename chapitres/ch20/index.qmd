@@ -311,7 +311,8 @@ if(TRUE){
 }else{ # to re-run execute the two lines below:
   if(require(future))plan("multisession")
   bench.result <- mlr3::benchmark(bench.grid, store_models = TRUE)
-  save(bench.result, file="~/R/animint2data/data/bench.result.RData", compress="xz")
+  bench.result.RData <- "~/R/animint2data/data/bench.result.RData"
+  save(bench.result, file=bench.result.RData, compress="xz")
 }
 ```
 
