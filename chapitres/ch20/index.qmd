@@ -184,6 +184,7 @@ Nous ajoutons ensuite l’algorithme des plus proches voisins.
 ```{r}
 knn_learner <- mlr3learners::LearnerClassifKKNN$new()
 knn_learner$param_set$values$k <- paradox::to_tune(1, 40)
+knn_learner$predict_sets <- c("train", "test")
 ```
 
 Le code ci-dessus fixe les bornes de `k` (le nombre de voisins) entre 1 et 40.
@@ -200,7 +201,9 @@ learner.list$knn <- mlr3tuning::auto_tuner(
   learner = knn_learner,
   tuner = mlr3tuning::tnr("grid_search"),
   resampling = kfoldcv,
-  measure = mlr3::msr("classif.auc", minimize = FALSE))
+  measure = mlr3::msr("classif.auc", minimize = FALSE),
+  callbacks = mlr3::clbk("mlr3tuning.measures", measures = mlr3::msr(
+    "classif.auc", predict_sets = "train", id = "train.auc")))
 ```
 
 Ensuite, nous rajoutons deux algorithmes qui utilisent `library(torch)`.
@@ -308,6 +311,7 @@ if(TRUE){
 }else{ # to re-run execute the two lines below:
   if(require(future))plan("multisession")
   bench.result <- mlr3::benchmark(bench.grid, store_models = TRUE)
+  save(bench.result, file="~/R/animint2data/data/bench.result.RData", compress="xz")
 }
 ```
 
@@ -315,9 +319,9 @@ Si vous souhaitez refaire le calcul, exécutez la ligne `benchmark()` ci-dessus.
 <!-- comment -->
 L’exécution pourrait durer plusieurs minutes, voire plusieurs heures, selon votre ordinateur.
 <!-- comment -->
-Le code `plan("multisession")` implique que chaque combinaison (données, algorithmes, divisions) est traitée par un processeur différent.
+Le code `plan("multisession")` fait le calcul de chaque combinaison (données, algorithmes, divisions) sur un processeur différent.
 <!-- comment -->
-Pour accélérer le processus, utilisez une grappe de calcul [@Hocking2025-mlr3-cluster].
+Pour accélérer les calculs davantage, on peut utiliser une grappe de calcul [@Hocking2025-mlr3-cluster].
 
 <!-- comment -->
 
@@ -975,10 +979,8 @@ Nous commençons par calculer un tableau avec une ligne par division de validati
 ```{r}
 (best_dt <- score_dt[grep("knn", learner_id), {
   arch <- learner[[1]]$archive
-  adata <- arch$data[, status := ifelse(
-    classif.auc==max(classif.auc), "max", "other")]
-  arch$best()[, .(k, details=list(adata))]
-}, by=.(task_id, iteration, task_it)])
+  arch$best()[, .(voisins=k, details=list(adata=arch$data))]
+}, by=.(task_id, division=iteration, task_it)])
 ```
 
 Le tableau contient les colonnes suivantes :
@@ -991,31 +993,59 @@ Le tableau contient les colonnes suivantes :
 
 <!-- comment -->
 
-Ensuite, nous bâtissons un tableau combinant les détails de chaque division.
+Ensuite, nous créons un tableau combinant les détails de chaque division.
 
 ```{r}
-details_dt <- best_dt[
-, details[[1]][order(k)]
-, by=.(task_id, iteration, task_it)]
-details_dt[, .(task_id, iteration, k, classif.auc, status)]
+details_wide <- best_dt[
+, details[[1]]
+, by=.(task_id, division, task_it)][, .(
+  task_id, division, task_it, voisins=k,
+  validation=classif.auc,
+  "sous-entraînement"=train.auc
+)]
+setkey(details_wide, task_id, division, voisins)
+details_wide
 ```
 
-Le tableau ci-dessus contient une ligne pour chaque nombre de voisins testé sur les ensembles de validation.
-<!-- comment -->
-Nous visualisons ensuite l’AUC sur l’ensemble de validation, en fonction du nombre de voisins.
+Le tableau ci-dessus contient une ligne pour chaque nombre de voisins testé sur les ensembles de validation et sous-entraînement.
+
+```{r}
+(details_long <- melt(
+  details_wide,
+  measure.vars=c("validation", "sous-entraînement"),
+  value.name="AUC",
+  variable.name="ensemble"
+)[, status := ifelse(
+  AUC==max(AUC), "max", "other")
+, by=.(task_id, division, ensemble)][])
+```
+
+Nous visualisons ensuite l’AUC en fonction du nombre de voisins.
 
 ```{r}
 gg.neighbors <- ggplot()+
   geom_vline(aes(
-    xintercept=k),
+    xintercept=voisins),
+    size=1,
     showSelected="task_it",
     data=best_dt)+
-  geom_point(aes(
-    k, classif.auc, color=status),
+  geom_line(aes(
+    voisins, AUC,
+    color=ensemble,
+    group=ensemble),
     showSelected="task_it",
-    data=details_dt)+
-  scale_y_continuous("Validation set AUC")
-gg.neighbors+facet_grid(task_id ~ iteration)
+    data=details_long)+
+  geom_point(aes(
+    voisins, AUC, fill=status, color=ensemble),
+    shape=21,
+    size=4,
+    showSelected="task_it",
+    data=details_long)+
+  scale_fill_manual(values=c(
+    max="black",
+    other=NA))+
+  scale_y_continuous("Aire sous la courbe ROC (AUC)")
+gg.neighbors+facet_grid(task_id ~ division, scales="free")
 ```
 
 Dans le graphique ci-dessus :
