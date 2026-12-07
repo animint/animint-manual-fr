@@ -309,6 +309,7 @@ if(TRUE){
     remotes::install_github("animint/animint2data")
   data(bench.result, package="animint2data")
 }else{ # to re-run execute the two lines below:
+  set.seed(1)
   if(require(future))plan("multisession")
   bench.result <- mlr3::benchmark(bench.grid, store_models = TRUE)
   bench.result.RData <- "~/R/animint2data/data/bench.result.RData"
