@@ -1075,9 +1075,9 @@ L’examen du graphique révèle que :
 
 <!-- comment -->
 
-* Trois jeux de données (`sonar`, `spam`, `vowel`) présentent une AUC maximale avec un nombre de voisins intermédiaire, ce qui indique un bon niveau de régularisation (ni surapprentissage ni sous-apprentissage). Pour `vowel` itération 2, l’AUC est maximale avec seulement 1 voisin, soit le plus petit hyperparamètre de la recherche. En principe, ce résultat inviterait à élargir l’espace de recherche, dans l’espoir qu’un hyperparamètre plus petit soit meilleur. Cependant, puisque 1 voisin est le plus petit nombre possible, il ne peut s’agir de sous-apprentissage ; il est donc inutile d’élargir la recherche.
+* Trois jeux de données (`sonar`, `spam`, `vowel`) présentent une AUC maximale avec un nombre de voisins intermédiaire, ce qui indique un bon niveau de régularisation (ni surapprentissage ni sous-apprentissage).
 <!-- comment -->
-* Deux jeux de données (`waveform`, `zip`) présentent une AUC maximale avec le plus grand nombre de voisins (40), ce qui suggère un surapprentissage. Ces résultats laissent supposer que l’AUC pourrait être améliorée si le nombre de voisins était augmenté au-delà de 40. La situation idéale serait une AUC qui diminue pour le nombre maximal de voisins, ce qui indiquerait une recherche suffisamment élargie.
+* Deux jeux de données (`waveform`, `zip`) présentent une AUC maximale avec le plus grand nombre de voisins (40), ce qui suggère un surapprentissage. Mais l’AUC sur validation ne peut pas dépasser 1, ce qui implique plutôt un bon apprentissage : on ne gagnera pas en augmentant le nombre de voisins.
 
 <!-- comment -->
 
