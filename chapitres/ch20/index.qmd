@@ -1073,11 +1073,13 @@ Dans le graphique ci-dessus :
 
 L’examen du graphique révèle que :
 
-<!-- comment -->
-
-* Trois jeux de données (`sonar`, `spam`, `vowel`) présentent une AUC maximale avec un nombre de voisins intermédiaire, ce qui indique un bon niveau de régularisation (ni surapprentissage ni sous-apprentissage).
-<!-- comment -->
-* Deux jeux de données (`waveform`, `zip`) présentent une AUC maximale avec le plus grand nombre de voisins (40), ce qui suggère un surapprentissage. Mais l’AUC sur validation ne peut pas dépasser 1, ce qui implique plutôt un bon apprentissage : on ne gagnera pas en augmentant le nombre de voisins.
+* Trois jeux de données (`sonar`, `spam`, `vowel`) présentent une AUC maximale avec un nombre de voisins intermédiaire.
+  * En générale, ceci indique un bon niveau de régularisation (ni surapprentissage ni sous-apprentissage).
+  * Une exception est l’itération 1 de `vowel`, pour lequel l’AUC sur validation est maximisé avec 1 voisin. On voit que l’AUC sur sous-entraînement est aussi maximisé avec 1 voisin, ce que pourrait suggèrer un surapprentissage. Par contre, 1 est le plus petit nombre de voisins, alors ça ne pourrait pas être un surapprentissage. Seulement sous-apprentissage est evident dans ce cas, pour un nombre de voisins plus grand.
+* Deux jeux de données (`waveform`, `zip`) présentent une AUC maximale avec le plus grand nombre de voisins (40).
+  * En générale, on pourrait soupçonner un surapprentissage quand le plus grand nombre de voisins donne les meilleures prédictions sur validation. On devrait se poser la question : est-ce qu’on pourrait obtenir un meilleur résultat sur validation, en augmentant le nombre de voisins ?
+  * Pour `zip`, l’AUC sur validation est 1, ce qui est la valeur maximale de l’AUC. Donc ça implique plutôt un bon apprentissage : on ne gagnera pas en augmentant le nombre de voisins.
+  * Pour l’itération 2 de `waveform`, le plus grand nombre de voisins donne le meilleur AUC sur validation (inférieure à 1). Ce résultat suggère un surapprentissage : on risque d’obtenir un AUC plus grand sur validation, en augmentant le nombre de voisins.
 
 <!-- comment -->
 
