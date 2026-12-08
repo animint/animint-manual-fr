@@ -1429,8 +1429,8 @@ ggplot()+
   facet_wrap("task_id", scales="free")
 ```
 
-Le graphique ci-dessus révèle que le modèle linéaire risque le surapprentissage dans trois jeux de données (`sonar`, `vowel` et `waveform`) si le niveau de régularisation est trop faible.
-Dans les autres jeux de données (`spam` et `zip`), on voit une courbe qui ne remonte pas, signe de sous-apprentissage.
+Le graphique ci-dessus révèle que le modèle linéaire risque le surapprentissage dans quatre jeux de données (`sonar`, `vowel`, `waveform`, et un peu dans `spam`) si le niveau de régularisation est trop faible.
+Dans l’autre jeu de données (`zip`), on voit une courbe qui ne remonte pas, signe de sous-apprentissage.
 Un modèle non linéaire est susceptible de donner de meilleurs résultats.
 Nous vérifions cette hypothèse en examinant les résultats précédents :
 
