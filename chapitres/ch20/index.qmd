@@ -184,6 +184,7 @@ Nous ajoutons ensuite l’algorithme des plus proches voisins.
 ```{r}
 knn_learner <- mlr3learners::LearnerClassifKKNN$new()
 knn_learner$param_set$values$k <- paradox::to_tune(1, 40)
+knn_learner$predict_sets <- c("train", "test")
 ```
 
 Le code ci-dessus fixe les bornes de `k` (le nombre de voisins) entre 1 et 40.
@@ -200,7 +201,9 @@ learner.list$knn <- mlr3tuning::auto_tuner(
   learner = knn_learner,
   tuner = mlr3tuning::tnr("grid_search"),
   resampling = kfoldcv,
-  measure = mlr3::msr("classif.auc", minimize = FALSE))
+  measure = mlr3::msr("classif.auc", minimize = FALSE),
+  callbacks = mlr3::clbk("mlr3tuning.measures", measures = mlr3::msr(
+    "classif.auc", predict_sets = "train", id = "train.auc")))
 ```
 
 Ensuite, nous rajoutons deux algorithmes qui utilisent `library(torch)`.
@@ -306,8 +309,11 @@ if(TRUE){
     remotes::install_github("animint/animint2data")
   data(bench.result, package="animint2data")
 }else{ # to re-run execute the two lines below:
+  set.seed(1)
   if(require(future))plan("multisession")
   bench.result <- mlr3::benchmark(bench.grid, store_models = TRUE)
+  bench.result.RData <- "~/R/animint2data/data/bench.result.RData"
+  save(bench.result, file=bench.result.RData, compress="xz")
 }
 ```
 
@@ -315,9 +321,9 @@ Si vous souhaitez refaire le calcul, exécutez la ligne `benchmark()` ci-dessus.
 <!-- comment -->
 L’exécution pourrait durer plusieurs minutes, voire plusieurs heures, selon votre ordinateur.
 <!-- comment -->
-Le code `plan("multisession")` implique que chaque combinaison (données, algorithmes, divisions) est traitée par un processeur différent.
+Le code `plan("multisession")` fait le calcul de chaque combinaison (données, algorithmes, divisions) sur un processeur différent.
 <!-- comment -->
-Pour accélérer le processus, utilisez une grappe de calcul [@Hocking2025-mlr3-cluster].
+Pour accélérer les calculs davantage, on peut utiliser une grappe de calcul [@Hocking2025-mlr3-cluster].
 
 <!-- comment -->
 
@@ -975,10 +981,8 @@ Nous commençons par calculer un tableau avec une ligne par division de validati
 ```{r}
 (best_dt <- score_dt[grep("knn", learner_id), {
   arch <- learner[[1]]$archive
-  adata <- arch$data[, status := ifelse(
-    classif.auc==max(classif.auc), "max", "other")]
-  arch$best()[, .(k, details=list(adata))]
-}, by=.(task_id, iteration, task_it)])
+  arch$best()[, .(voisins=k, details=list(adata=arch$data))]
+}, by=.(task_id, division=iteration, task_it)])
 ```
 
 Le tableau contient les colonnes suivantes :
@@ -991,31 +995,75 @@ Le tableau contient les colonnes suivantes :
 
 <!-- comment -->
 
-Ensuite, nous bâtissons un tableau combinant les détails de chaque division.
+Ensuite, nous créons un tableau combinant les détails de chaque division.
 
 ```{r}
-details_dt <- best_dt[
-, details[[1]][order(k)]
-, by=.(task_id, iteration, task_it)]
-details_dt[, .(task_id, iteration, k, classif.auc, status)]
+details_wide <- best_dt[
+, details[[1]]
+, by=.(task_id, division, task_it)][, .(
+  task_id, division, task_it, voisins=k,
+  validation=classif.auc,
+  "sous-entraînement"=train.auc
+)]
+setkey(details_wide, task_id, division, voisins)
+details_wide
 ```
 
-Le tableau ci-dessus contient une ligne pour chaque nombre de voisins testé sur les ensembles de validation.
-<!-- comment -->
-Nous visualisons ensuite l’AUC sur l’ensemble de validation, en fonction du nombre de voisins.
+Le tableau ci-dessus contient une ligne pour chaque nombre de voisins testé sur les ensembles de validation et sous-entraînement.
 
 ```{r}
-gg.neighbors <- ggplot()+
-  geom_vline(aes(
-    xintercept=k),
-    showSelected="task_it",
-    data=best_dt)+
+(details_long <- melt(
+  details_wide,
+  measure.vars=c("validation", "sous-entraînement"),
+  value.name="AUC",
+  variable.name="ensemble"
+)[, status := ifelse(
+  AUC==max(AUC), "max", "autre")
+, by=.(task_id, division, ensemble)][])
+```
+
+Nous visualisons ensuite l’AUC en fonction du nombre de voisins.
+
+```{r}
+(gg.voisins.line <- ggplot()+
+   scale_y_continuous("Aire sous la courbe ROC (AUC)")+
+   facet_grid(task_id ~ division, scales="free")+
+   geom_line(aes(
+     voisins, AUC,
+     color=ensemble,
+     group=ensemble),
+     showSelected="task_it",
+     data=details_long))
+```
+
+Ci-dessus nous voyons les courbes typiques d’apprentissage : sous-entraînement descend, et validation monte puis redescend.
+Ensuite nous ajoutons un point noir pour indiquer chaque nombre de voisins qui a l’aire maximale sous sa courbe.
+
+```{r}
+(gg.voisins.point <- gg.voisins.line+
   geom_point(aes(
-    k, classif.auc, color=status),
+    voisins, AUC, fill=status, color=ensemble, size=ensemble,
+    key=paste(ensemble, voisins)),
+    shape=21,
     showSelected="task_it",
-    data=details_dt)+
-  scale_y_continuous("Validation set AUC")
-gg.neighbors+facet_grid(task_id ~ iteration)
+    data=details_long)+
+  scale_fill_manual(values=c(
+    max="black",
+    autre="white"))+
+  scale_size_manual(values=c(
+    validation=4,
+    "sous-entraînement"=2)))
+```
+
+Enfin, nous ajoutons une ligne verticale pour indiquer le nombre de voisins sélectionné.
+
+```{r}
+(gg.voisins <- gg.voisins.point+
+  geom_vline(aes(
+    xintercept=voisins),
+    size=1,
+    showSelected="task_it",
+    data=best_dt))
 ```
 
 Dans le graphique ci-dessus :
@@ -1025,11 +1073,13 @@ Dans le graphique ci-dessus :
 
 L’examen du graphique révèle que :
 
-<!-- comment -->
-
-* Trois jeux de données (`sonar`, `spam`, `vowel`) présentent une AUC maximale avec un nombre de voisins intermédiaire, ce qui indique un bon niveau de régularisation (ni surapprentissage ni sous-apprentissage). Pour `vowel` itération 2, l’AUC est maximale avec seulement 1 voisin, soit le plus petit hyperparamètre de la recherche. En principe, ce résultat inviterait à élargir l’espace de recherche, dans l’espoir qu’un hyperparamètre plus petit soit meilleur. Cependant, puisque 1 voisin est le plus petit nombre possible, il ne peut s’agir de sous-apprentissage ; il est donc inutile d’élargir la recherche.
-<!-- comment -->
-* Deux jeux de données (`waveform`, `zip`) présentent une AUC maximale avec le plus grand nombre de voisins (40), ce qui suggère un surapprentissage. Ces résultats laissent supposer que l’AUC pourrait être améliorée si le nombre de voisins était augmenté au-delà de 40. La situation idéale serait une AUC qui diminue pour le nombre maximal de voisins, ce qui indiquerait une recherche suffisamment élargie.
+* Trois jeux de données (`sonar`, `spam`, `vowel`) présentent une AUC maximale avec un nombre de voisins intermédiaire.
+  * En générale, ceci indique un bon niveau de régularisation (ni surapprentissage ni sous-apprentissage).
+  * Une exception est l’itération 1 de `vowel`, pour lequel l’AUC sur validation est maximisé avec 1 voisin. On voit que l’AUC sur sous-entraînement est aussi maximisé avec 1 voisin, ce que pourrait suggèrer un surapprentissage. Par contre, 1 est le plus petit nombre de voisins, alors ça ne pourrait pas être un surapprentissage. Seulement sous-apprentissage est evident dans ce cas, pour un nombre de voisins plus grand.
+* Deux jeux de données (`waveform`, `zip`) présentent une AUC maximale avec le plus grand nombre de voisins (40).
+  * En générale, on pourrait soupçonner un surapprentissage quand le plus grand nombre de voisins donne les meilleures prédictions sur validation. On devrait se poser la question : est-ce qu’on pourrait obtenir un meilleur résultat sur validation, en augmentant le nombre de voisins ?
+  * Pour `zip`, l’AUC sur validation est 1, ce qui est la valeur maximale de l’AUC. Donc ça implique plutôt un bon apprentissage : on ne gagnera pas en augmentant le nombre de voisins.
+  * Pour l’itération 2 de `waveform`, le plus grand nombre de voisins donne le meilleur AUC sur validation (inférieure à 1). Ce résultat suggère un surapprentissage : on risque d’obtenir un AUC plus grand sur validation, en augmentant le nombre de voisins.
 
 <!-- comment -->
 
@@ -1038,9 +1088,10 @@ Nous créons ensuite une visualisation interactive pour comprendre le choix du n
 ```{r vis-neighbors}
 animint(
   testAUC=gg.auc+
-    ggtitle("Select data set and cross-validation split"),
-  knnDetails=gg.neighbors+
-    ggtitle("Nearest neighbors model selection")+
+    ggtitle("Choisir données et division"),
+  knnDetails=gg.voisins+
+    ggtitle("Choix du nombre de voisins")+
+    facet_null()+
     theme_animint(update_axes="y", last_in_row=TRUE))
 ```
 
@@ -1378,8 +1429,8 @@ ggplot()+
   facet_wrap("task_id", scales="free")
 ```
 
-Le graphique ci-dessus révèle que le modèle linéaire risque le surapprentissage dans trois jeux de données (`sonar`, `vowel` et `waveform`) si le niveau de régularisation est trop faible.
-Dans les autres jeux de données (`spam` et `zip`), on voit une courbe qui ne remonte pas, signe de sous-apprentissage.
+Le graphique ci-dessus révèle que le modèle linéaire risque le surapprentissage dans quatre jeux de données (`sonar`, `vowel`, `waveform`, et un peu dans `spam`) si le niveau de régularisation est trop faible.
+Dans l’autre jeu de données (`zip`), on voit une courbe qui ne remonte pas, signe de sous-apprentissage.
 Un modèle non linéaire est susceptible de donner de meilleurs résultats.
 Nous vérifions cette hypothèse en examinant les résultats précédents :
 
